@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cabin Works — Project Board</title>
+
+<!--
+  ============================================================================
+  CABIN WORKS — a Jira-style board for family cabin maintenance & projects.
+  Single self-contained HTML file. Syncs to ONE shared JSON file on Google Drive.
+
+  >>> ONE-TIME SETUP (the "admin" does this once; see SETUP.md for click-by-click) <<<
+  1. Create a free Google Cloud project, enable the "Google Drive API" and
+     "Google Picker API".
+  2. Create an OAuth 2.0 Client ID (type: Web application). Add your hosting
+     origin to "Authorized JavaScript origins" (e.g. https://yourname.github.io).
+  3. Create an API key (used by the file Picker).
+  4. Paste both into the CONFIG block below, then host this file at that origin.
+  5. Click "Connect Drive" → "Create new board", then share that Drive file with
+     your family ("Anyone with the link can edit", or share to each person).
+     Everyone else opens the hosted page, signs in, and picks that file once.
+  ============================================================================
+-->
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Hanken+Grotesk:wght@400;500;600;700&family=Spline+Sans+Mono:wght@500;600&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --paper:#F1E9D6; --paper-2:#E8DEC6; --surface:#FBF7EE; --surface-2:#F6EFE0;
+    --ink:#2B2620; --ink-soft:#6E6557; --ink-faint:#9A9080;
+    --line:#D9CDB2; --line-soft:#E5DCC6;
+    --pine:#2E5A41; --pine-deep:#21442F; --pine-soft:#E2EBE3;
+    --ochre:#BE7A20; --ochre-soft:#F6E7CB;
+    --rust:#AF482A; --rust-soft:#F4DDD2;
+    --sky:#4C6B86; --sky-soft:#E0E8EF;
+    --shadow:0 1px 2px rgba(43,38,32,.06), 0 6px 18px rgba(43,38,32,.08);
+    --shadow-lg:0 10px 40px rgba(43,38,32,.20);
+    --radius:14px; --radius-sm:9px;
+    --mono:"Spline Sans Mono",ui-monospace,monospace;
+    --body:"Hanken Grotesk",-apple-system,BlinkMacSystemFont,sans-serif;
+    --display:"Fraunces",Georgia,serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:var(--body); color:var(--ink); background-color:var(--paper);
+    background-image:
+      radial-gradient(circle at 18% -10%, rgba(46,90,65,.10), transparent 42%),
+      radial-gradient(circle at 96% 0%, rgba(190,122,32,.10), transparent 38%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+    min-height:100vh; -webkit-text-size-adjust:100%;
+  }
+  button{font-family:var(--body); cursor:pointer}
+  input,select,textarea{font-family:var(--body)}
+  ::selection{background:var(--ochre-soft)}
+
+  /* ---------- Header ---------- */
+  header.app{
+    position:sticky; top:0; z-index:40;
+    background:linear-gradient(180deg, var(--pine) 0%, var(--pine-deep) 100%);
+    color:#F4EFE2; padding:14px clamp(12px,3vw,28px);
+    border-bottom:3px solid var(--ochre);
+    box-shadow:0 4px 20px rgba(33,68,47,.28);
+  }
+  .head-row{display:flex; align-items:center; gap:14px; flex-wrap:wrap}
+  .brand{display:flex; align-items:center; gap:11px; margin-right:auto}
+  .mark{
+    width:40px;height:40px;border-radius:11px;flex:none;
+    background:radial-gradient(circle at 35% 30%, #5d8a6d, var(--pine-deep));
+    border:1.5px solid rgba(244,239,226,.35);
+    display:grid;place-items:center; box-shadow:inset 0 1px 0 rgba(255,255,255,.18);
+  }
+  .mark svg{width:23px;height:23px}
+  .brand h1{
+    font-family:var(--display); font-weight:600; font-size:clamp(18px,2.4vw,24px);
+    margin:0; line-height:1; letter-spacing:.2px;
+  }
+  .brand .sub{font-size:11.5px; color:#C7D6C5; letter-spacing:.14em; text-transform:uppercase; margin-top:3px}
+  .project-name{
+    background:transparent;border:none;color:#fff;font-family:var(--display);
+    font-weight:600;font-size:clamp(18px,2.4vw,24px); padding:2px 4px; border-radius:6px;
+    max-width:48vw; min-width:80px;
+  }
+  .project-name:hover{background:rgba(255,255,255,.10)}
+  .project-name:focus{outline:2px solid var(--ochre); background:rgba(0,0,0,.18)}
+
+  .sync{
+    display:flex;align-items:center;gap:8px; font-size:13px; font-weight:600;
+    background:rgba(255,255,255,.12); padding:7px 13px; border-radius:99px;
+    border:1px solid rgba(255,255,255,.16);
+  }
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--ink-faint);flex:none}
+  .sync.ok .dot{background:#7BD495; box-shadow:0 0 0 3px rgba(123,212,149,.25)}
+  .sync.syncing .dot{background:#F2C45A; animation:pulse 1s infinite}
+  .sync.error .dot{background:#F08A6B}
+  .sync.local .dot{background:#CDBFA4}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+  .btn{
+    border:1px solid var(--line); background:var(--surface); color:var(--ink);
+    padding:9px 15px; border-radius:10px; font-weight:600; font-size:14px;
+    display:inline-flex;align-items:center;gap:8px; transition:transform .08s, box-shadow .12s, background .12s;
+    box-shadow:var(--shadow); white-space:nowrap;
+  }
+  .btn:hover{transform:translateY(-1px)}
+  .btn:active{transform:translateY(0)}
+  .btn.primary{background:var(--ochre); border-color:var(--ochre); color:#fff; box-shadow:0 4px 14px rgba(190,122,32,.35)}
+  .btn.ghost-on-dark{background:rgba(255,255,255,.10); border-color:rgba(255,255,255,.22); color:#F4EFE2; box-shadow:none}
+  .btn.ghost-on-dark:hover{background:rgba(255,255,255,.2)}
+  .btn.sm{padding:6px 11px;font-size:13px}
+  .btn svg{width:16px;height:16px;flex:none}
+  .btn.danger{color:var(--rust);border-color:var(--rust-soft)}
+
+  /* ---------- Banner ---------- */
+  .banner{
+    margin:0; padding:11px clamp(12px,3vw,28px); font-size:13.5px; font-weight:500;
+    display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+    background:var(--ochre-soft); color:#6b4710; border-bottom:1px solid var(--line);
+  }
+  .banner.warn{background:var(--rust-soft); color:#7a2f17}
+  .banner .spacer{margin-left:auto}
+  .banner a{color:inherit;font-weight:700}
+  .banner button{margin-left:6px}
+
+  /* ---------- Toolbar ---------- */
+  .toolbar{
+    padding:14px clamp(12px,3vw,28px); display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+    border-bottom:1px solid var(--line-soft);
+  }
+  .search{
+    flex:1 1 220px; min-width:170px; position:relative;
+  }
+  .search input{
+    width:100%; padding:10px 12px 10px 38px; border-radius:10px; border:1px solid var(--line);
+    background:var(--surface); font-size:14px; color:var(--ink);
+  }
+  .search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:17px;height:17px;color:var(--ink-faint)}
+  .filter{
+    display:flex;align-items:center;gap:6px; background:var(--surface); border:1px solid var(--line);
+    border-radius:10px; padding:4px 6px 4px 11px; font-size:13px; color:var(--ink-soft); font-weight:600;
+  }
+  .filter select{border:none;background:transparent;font-size:13.5px;font-weight:600;color:var(--ink);padding:4px 2px}
+  .filter select:focus{outline:none}
+  .seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
+  .seg button{
+    border:none;background:transparent;padding:7px 13px;border-radius:7px;font-weight:600;font-size:13.5px;color:var(--ink-soft);
+    display:inline-flex;align-items:center;gap:6px;
+  }
+  .seg button.active{background:var(--pine);color:#fff;box-shadow:var(--shadow)}
+  .seg button svg{width:15px;height:15px}
+  .toolbar .right{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
+
+  /* ---------- Stats strip ---------- */
+  .stats{
+    display:flex;gap:10px;flex-wrap:wrap; padding:0 clamp(12px,3vw,28px) 4px;
+  }
+  .stat{
+    background:var(--surface); border:1px solid var(--line-soft); border-radius:12px;
+    padding:10px 15px; display:flex;flex-direction:column;gap:1px; min-width:104px; box-shadow:var(--shadow);
+  }
+  .stat .k{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--ink-faint);font-weight:600}
+  .stat .v{font-family:var(--mono);font-size:19px;font-weight:600;color:var(--ink)}
+  .stat.spend .v{color:var(--pine)}
+  .stat .v .cur{font-size:13px;color:var(--ink-faint)}
+
+  /* ---------- Board ---------- */
+  main{padding:14px clamp(12px,3vw,28px) 60px}
+  .board{display:grid; grid-template-columns:repeat(4,minmax(255px,1fr)); gap:14px}
+  @media(max-width:900px){ .board{grid-auto-flow:column; grid-template-columns:none; grid-auto-columns:84vw; overflow-x:auto; scroll-snap-type:x mandatory; padding-bottom:10px} .col{scroll-snap-align:start} }
+  .col{
+    background:var(--surface-2); border:1px solid var(--line-soft); border-radius:var(--radius);
+    display:flex;flex-direction:column; min-height:120px;
+  }
+  .col-head{
+    display:flex;align-items:center;gap:9px; padding:13px 14px 10px; position:sticky;top:0;
+  }
+  .col-tag{width:11px;height:11px;border-radius:3px;flex:none}
+  .col-head h2{font-family:var(--display);font-weight:600;font-size:16px;margin:0}
+  .col-count{
+    margin-left:auto;font-family:var(--mono);font-size:12.5px;font-weight:600;color:var(--ink-soft);
+    background:var(--surface); border:1px solid var(--line-soft); border-radius:99px; padding:2px 9px;
+  }
+  .col-body{padding:4px 10px 12px;display:flex;flex-direction:column;gap:10px;min-height:40px;flex:1}
+  .col.drop-target{outline:2px dashed var(--pine);outline-offset:-4px;background:var(--pine-soft)}
+
+  /* status accent colors */
+  .s-planning{--accent:var(--sky);--accent-soft:var(--sky-soft)}
+  .s-inprogress{--accent:var(--ochre);--accent-soft:var(--ochre-soft)}
+  .s-completed{--accent:var(--pine);--accent-soft:var(--pine-soft)}
+  .s-blocked{--accent:var(--rust);--accent-soft:var(--rust-soft)}
+
+  /* ---------- Card ---------- */
+  .card{
+    background:var(--surface); border:1px solid var(--line); border-left:4px solid var(--accent,var(--ink-faint));
+    border-radius:var(--radius-sm); padding:12px 13px; box-shadow:var(--shadow);
+    display:flex;flex-direction:column;gap:9px; transition:transform .1s, box-shadow .12s; position:relative;
+  }
+  .card:hover{box-shadow:0 4px 18px rgba(43,38,32,.13)}
+  .card.dragging{opacity:.4}
+  .card.ghost{position:fixed;z-index:999;pointer-events:none;width:260px;box-shadow:var(--shadow-lg);transform:rotate(-1.5deg)}
+  .card-top{display:flex;align-items:flex-start;gap:8px}
+  .grip{
+    color:var(--ink-faint); touch-action:none; cursor:grab; margin:-2px -2px 0 -3px; padding:2px; flex:none;
+    border-radius:6px;
+  }
+  .grip:hover{background:var(--surface-2)} .grip:active{cursor:grabbing}
+  .grip svg{width:16px;height:18px;display:block}
+  .card h3{font-size:14.5px;font-weight:600;margin:0;line-height:1.3;flex:1;cursor:pointer}
+  .card h3:hover{color:var(--pine)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{
+    font-size:11px;font-weight:600;padding:3px 9px;border-radius:99px;display:inline-flex;align-items:center;gap:5px;
+    border:1px solid var(--line);background:var(--surface-2);color:var(--ink-soft);letter-spacing:.01em;
+  }
+  .chip .swatch{width:8px;height:8px;border-radius:50%}
+  .chip.prio{border:none;color:#fff}
+  .prio-low{background:#7E8B6F} .prio-medium{background:var(--ochre)} .prio-high{background:var(--rust)} .prio-urgent{background:#8d1f12}
+  .chip.type{background:var(--surface);border-color:var(--line)}
+  .chip.due{background:var(--surface);border-color:var(--line)}
+  .chip.due.over{background:var(--rust-soft);color:#7a2f17;border-color:#e8c4b6}
+  .card-foot{display:flex;align-items:center;gap:8px;margin-top:1px}
+  .assignee{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink-soft);font-weight:600}
+  .avatar{
+    width:23px;height:23px;border-radius:50%;flex:none;display:grid;place-items:center;
+    color:#fff;font-size:11px;font-weight:700; box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.35);
+  }
+  .card-foot .meta{margin-left:auto;display:flex;align-items:center;gap:11px;font-family:var(--mono);font-size:12px;color:var(--ink-faint)}
+  .meta .cost{color:var(--pine);font-weight:600}
+  .meta .ico{display:inline-flex;align-items:center;gap:3px}
+  .meta .ico svg{width:13px;height:13px}
+  .card-empty{font-size:13px;color:var(--ink-faint);text-align:center;padding:14px 4px;font-style:italic}
+
+  /* ---------- List view ---------- */
+  .list-wrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  thead th{
+    text-align:left;padding:12px 14px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;
+    color:var(--ink-faint);font-weight:700;background:var(--surface-2);border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;
+  }
+  thead th .arr{opacity:.5;font-size:10px}
+  tbody td{padding:11px 14px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
+  tbody tr:last-child td{border-bottom:none}
+  tbody tr{cursor:pointer}
+  tbody tr:hover{background:var(--surface-2)}
+  td.title-cell{font-weight:600}
+  .status-pill{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:99px;color:#fff;white-space:nowrap}
+  td .cost{font-family:var(--mono);color:var(--pine);font-weight:600}
+  @media(max-width:760px){ .hide-sm{display:none} }
+
+  /* ---------- Modal ---------- */
+  .scrim{position:fixed;inset:0;background:rgba(33,42,33,.5);backdrop-filter:blur(3px);z-index:60;display:none;align-items:flex-start;justify-content:center;padding:24px 14px;overflow-y:auto}
+  .scrim.open{display:flex}
+  .modal{
+    background:var(--surface);border-radius:18px;width:100%;max-width:560px;box-shadow:var(--shadow-lg);
+    border:1px solid var(--line); animation:rise .22s cubic-bezier(.2,.8,.2,1);
+  }
+  .modal.wide{max-width:680px}
+  @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  .modal-head{display:flex;align-items:center;gap:10px;padding:18px 20px;border-bottom:1px solid var(--line-soft)}
+  .modal-head h2{font-family:var(--display);font-weight:600;font-size:20px;margin:0}
+  .modal-head .close{margin-left:auto;border:none;background:var(--surface-2);width:34px;height:34px;border-radius:9px;font-size:19px;color:var(--ink-soft);display:grid;place-items:center}
+  .modal-body{padding:18px 20px;display:flex;flex-direction:column;gap:15px}
+  .modal-foot{padding:14px 20px;border-top:1px solid var(--line-soft);display:flex;gap:10px;align-items:center}
+  .modal-foot .spacer{margin-left:auto}
+  label.field{display:flex;flex-direction:column;gap:6px;font-size:12.5px;font-weight:700;color:var(--ink-soft);letter-spacing:.02em}
+  .field input,.field select,.field textarea{
+    border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14.5px;color:var(--ink);background:var(--surface-2);font-weight:500;
+  }
+  .field textarea{resize:vertical;min-height:64px;line-height:1.5}
+  .field input:focus,.field select:focus,.field textarea:focus{outline:2px solid var(--pine);background:#fff}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+  @media(max-width:520px){.grid2{grid-template-columns:1fr}}
+
+  .mat-row,.cmt-row{display:flex;gap:8px;align-items:center}
+  .mat-row input{flex:1;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13.5px;background:var(--surface-2)}
+  .mat-row input.cost-in{flex:0 0 92px}
+  .mat-row select{flex:0 0 120px;border:1px solid var(--line);border-radius:8px;padding:8px 6px;font-size:13px;background:var(--surface-2)}
+  .icon-btn{border:1px solid var(--line);background:var(--surface-2);border-radius:8px;width:34px;height:34px;flex:none;display:grid;place-items:center;color:var(--ink-soft);font-size:16px}
+  .icon-btn:hover{color:var(--rust);border-color:var(--rust-soft)}
+  .add-link{align-self:flex-start;border:1px dashed var(--line);background:transparent;color:var(--pine);border-radius:9px;padding:7px 12px;font-weight:600;font-size:13px}
+  .mat-total{margin-left:auto;font-family:var(--mono);font-weight:600;color:var(--pine)}
+  .subhead{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var(--ink-faint);font-weight:700;display:flex;align-items:center;gap:8px;margin-top:2px}
+  .subhead::after{content:"";flex:1;height:1px;background:var(--line-soft)}
+
+  .cmt{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:10px;padding:9px 11px;font-size:13.5px}
+  .cmt .who{font-weight:700;font-size:12.5px;color:var(--pine)} .cmt .when{font-size:11px;color:var(--ink-faint);margin-left:6px}
+  .cmt p{margin:4px 0 0;line-height:1.5;white-space:pre-wrap}
+
+  .person-row{display:flex;align-items:center;gap:9px}
+  .person-row input[type=text]{flex:1;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--surface-2)}
+  .person-row input[type=color]{width:42px;height:38px;border:1px solid var(--line);border-radius:8px;padding:2px;background:var(--surface-2)}
+  .type-row{display:flex;align-items:center;gap:9px}
+  .type-row input[type=text]{flex:1;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--surface-2)}
+
+  .help{font-size:13px;color:var(--ink-soft);line-height:1.6}
+  .help code{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:5px;padding:1px 6px;font-family:var(--mono);font-size:12px}
+  .help ol{padding-left:20px;margin:8px 0} .help li{margin:6px 0}
+
+  .empty-state{text-align:center;padding:60px 20px;color:var(--ink-faint)}
+  .empty-state svg{width:48px;height:48px;opacity:.4;margin-bottom:10px}
+  .empty-state h3{font-family:var(--display);color:var(--ink-soft);margin:0 0 6px;font-size:20px}
+
+  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ink);color:#F4EFE2;padding:11px 18px;border-radius:11px;font-size:13.5px;font-weight:600;box-shadow:var(--shadow-lg);opacity:0;transition:.25s;z-index:90;pointer-events:none}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+
+<header class="app">
+  <div class="head-row">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#F4EFE2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg>
+      </div>
+      <div>
+        <input class="project-name" id="projectName" value="Cabin Works" aria-label="Project name" />
+        <div class="sub">Family Project Board</div>
+      </div>
+    </div>
+
+    <div class="sync local" id="syncBadge" title="Sync status">
+      <span class="dot"></span><span id="syncText">Local mode</span>
+    </div>
+    <button class="btn ghost-on-dark" id="btnDrive">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v6m0 0l3-3m-3 3L9 5"/><path d="M3 13a9 9 0 0 0 18 0"/><path d="M3 13l3-7h12l3 7"/></svg>
+      <span id="driveBtnText">Connect Drive</span>
+    </button>
+    <button class="btn primary" id="btnNew">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      New Task
+    </button>
+  </div>
+</header>
+
+<div id="banner" class="banner" style="display:none"></div>
+
+<div class="toolbar">
+  <div class="search">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
+    <input id="search" type="search" placeholder="Search tasks…" aria-label="Search tasks">
+  </div>
+  <div class="filter"><span>Who</span><select id="fAssignee"><option value="">All</option></select></div>
+  <div class="filter"><span>Type</span><select id="fType"><option value="">All</option></select></div>
+  <div class="filter"><span>Status</span><select id="fStatus"><option value="">All</option></select></div>
+  <div class="filter"><span>Priority</span><select id="fPriority"><option value="">All</option></select></div>
+  <button class="btn sm" id="btnClearFilters" style="display:none">Clear</button>
+  <div class="right">
+    <div class="seg" role="tablist" aria-label="View">
+      <button id="viewBoard" class="active" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="18" rx="1"/><rect x="14" y="3" width="7" height="11" rx="1"/></svg>Board</button>
+      <button id="viewList" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>List</button>
+    </div>
+    <button class="btn sm" id="btnTeam">Team</button>
+    <button class="btn sm" id="btnTypes">Types</button>
+    <button class="btn sm" id="btnSettings" aria-label="Settings">⚙</button>
+  </div>
+</div>
+
+<div class="stats" id="stats"></div>
+
+<main>
+  <div class="board" id="board"></div>
+  <div class="list-wrap" id="listWrap" style="display:none"></div>
+</main>
+
+<!-- ============ Task modal ============ -->
+<div class="scrim" id="taskScrim">
+  <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+    <div class="modal-head">
+      <h2 id="taskModalTitle">New Task</h2>
+      <button class="close" data-close="taskScrim" aria-label="Close">×</button>
+    </div>
+    <div class="modal-body" id="taskBody"><!-- filled by JS --></div>
+    <div class="modal-foot">
+      <button class="btn danger" id="btnDeleteTask" style="display:none">Delete</button>
+      <div class="spacer"></div>
+      <button class="btn" data-close="taskScrim">Cancel</button>
+      <button class="btn primary" id="btnSaveTask">Save Task</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Team modal ============ -->
+<div class="scrim" id="teamScrim">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="teamTitle">
+    <div class="modal-head"><h2 id="teamTitle">Team Roster</h2><button class="close" data-close="teamScrim">×</button></div>
+    <div class="modal-body">
+      <p class="help">People you can assign tasks to and tag as purchasers. Colors are used across cards and avatars.</p>
+      <div id="teamList" style="display:flex;flex-direction:column;gap:9px"></div>
+      <button class="add-link" id="btnAddPerson">+ Add person</button>
+    </div>
+    <div class="modal-foot"><div class="spacer"></div><button class="btn primary" data-close="teamScrim">Done</button></div>
+  </div>
+</div>
+
+<!-- ============ Types modal ============ -->
+<div class="scrim" id="typesScrim">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="typesTitle">
+    <div class="modal-head"><h2 id="typesTitle">Request Types</h2><button class="close" data-close="typesScrim">×</button></div>
+    <div class="modal-body">
+      <p class="help">Categories for filtering (Maintenance, Repair, etc.). Add as many as you like.</p>
+      <div id="typesList" style="display:flex;flex-direction:column;gap:9px"></div>
+      <button class="add-link" id="btnAddType">+ Add type</button>
+    </div>
+    <div class="modal-foot"><div class="spacer"></div><button class="btn primary" data-close="typesScrim">Done</button></div>
+  </div>
+</div>
+
+<!-- ============ Settings / Drive modal ============ -->
+<div class="scrim" id="settingsScrim">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="modal-head"><h2 id="setTitle">Settings &amp; Drive Sync</h2><button class="close" data-close="settingsScrim">×</button></div>
+    <div class="modal-body">
+      <div class="subhead">Google Drive</div>
+      <p class="help" id="driveStatusHelp"></p>
+      <div style="display:flex;gap:9px;flex-wrap:wrap">
+        <button class="btn sm" id="btnConnect">Connect / Sign in</button>
+        <button class="btn sm" id="btnCreateFile">Create new board file</button>
+        <button class="btn sm" id="btnOpenFile">Open existing board…</button>
+        <button class="btn sm" id="btnRefresh">Refresh from Drive</button>
+        <button class="btn sm danger" id="btnDisconnect">Disconnect</button>
+      </div>
+
+      <div class="subhead">App credentials (admin, one-time)</div>
+      <p class="help">Paste from your Google Cloud project. Stored only in this browser. Best practice: hard-code these into the CONFIG block of the HTML before hosting so every visitor inherits them. See <code>SETUP.md</code>.</p>
+      <label class="field">OAuth Client ID
+        <input id="inClientId" type="text" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
+      </label>
+      <label class="field">API Key (for file Picker)
+        <input id="inApiKey" type="text" placeholder="AIza…" autocomplete="off">
+      </label>
+      <button class="btn sm primary" id="btnSaveCreds" style="align-self:flex-start">Save credentials</button>
+
+      <div class="subhead">Backup</div>
+      <div style="display:flex;gap:9px;flex-wrap:wrap">
+        <button class="btn sm" id="btnExport">Download JSON backup</button>
+        <button class="btn sm" id="btnImport">Import JSON…</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+      </div>
+    </div>
+    <div class="modal-foot"><div class="spacer"></div><button class="btn primary" data-close="settingsScrim">Done</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- Google libraries (load defensively; app still works locally if these are blocked) -->
+<script src="https://accounts.google.com/gsi/client" async defer onload="window.__gisReady=true" onerror="window.__gisFailed=true"></script>
+<script src="https://apis.google.com/js/api.js" async defer onload="window.__gapiReady=true" onerror="window.__gapiFailed=true"></script>
+
+<script>
+"use strict";
+/* ===========================================================================
+   CONFIG — admin pastes credentials here before hosting (or via Settings panel)
+   =========================================================================== */
+const CONFIG = {
+  CLIENT_ID: "574504062841-qkh0lrv7fljqmrq7rhd8srgtor47vn5m.apps.googleusercontent.com",          // <-- paste your OAuth 2.0 Web client ID
+  API_KEY:   "AIzaSyBKjWBM9xHni5eWG-Xtmaou1E3gGNk_c_A",          // <-- paste your API key (for the Picker)
+};
+const SCOPES = "https://www.googleapis.com/auth/drive.file";
+const DATA_FILENAME = "cabin-works-board.json";
+const SCHEMA_VERSION = 1;
+const POLL_MS = 25000;          // background check for remote changes
+const AUTOSAVE_MS = 1500;       // debounce after edits
+
+/* ===========================================================================
+   STATE
+   =========================================================================== */
+const STATUSES = [
+  {id:"planning",   label:"Planning",    cls:"s-planning",   color:"#4C6B86"},
+  {id:"inprogress", label:"In Progress", cls:"s-inprogress", color:"#BE7A20"},
+  {id:"completed",  label:"Completed",   cls:"s-completed",  color:"#2E5A41"},
+  {id:"blocked",    label:"Blocked",     cls:"s-blocked",    color:"#AF482A"},
+];
+const PRIORITIES = [
+  {id:"low",label:"Low"},{id:"medium",label:"Medium"},{id:"high",label:"High"},{id:"urgent",label:"Urgent"}
+];
+const AREA_SUGGESTIONS = ["Roof","Dock","Deck","Kitchen","Bathroom","Plumbing","Electrical","Exterior","Interior","Grounds","Driveway","HVAC","Boathouse","Septic","Windows"];
+
+let data = null;            // {projectName, team[], types[], tasks[], updatedAt}
+let view = "board";
+let filters = {assignee:"", type:"", status:"", priority:"", q:""};
+let editingId = null;
+let saveTimer = null;
+let pollTimer = null;
+
+// Drive runtime
+let drive = {
+  connected:false, token:null, tokenExpiry:0, fileId:null,
+  baseUpdatedAt:null,     // updatedAt of the version we currently hold
+  tokenClient:null, dirty:false
+};
+const LS = {
+  creds:"cabinworks.creds", fileId:"cabinworks.fileId", localData:"cabinworks.localData"
+};
+
+/* ===========================================================================
+   SEED (one example task, per request)
+   =========================================================================== */
+function seedData(){
+  return {
+    schemaVersion:SCHEMA_VERSION,
+    projectName:"Cabin Works",
+    team:[
+      {id:"u_dad", name:"Dad",    color:"#2E5A41"},
+      {id:"u_mom", name:"Mom",    color:"#BE7A20"},
+      {id:"u_sam", name:"Sam",    color:"#4C6B86"},
+      {id:"u_jo",  name:"Jordan", color:"#AF482A"},
+    ],
+    types:[
+      {id:"maintenance", label:"Maintenance", color:"#4C6B86"},
+      {id:"repair",      label:"Repair",      color:"#AF482A"},
+      {id:"improvement", label:"Improvement", color:"#2E5A41"},
+      {id:"purchase",    label:"Purchase",    color:"#BE7A20"},
+      {id:"seasonal",    label:"Seasonal",    color:"#7E8B6F"},
+    ],
+    tasks:[
+      {
+        id:uid(), title:"Replace cracked dock boards", status:"inprogress",
+        assignee:"u_dad", type:"repair", priority:"high", area:"Dock",
+        dueDate:isoIn(10),
+        description:"Three boards near the ladder are splitting. Pull old boards, check joists for rot, install pressure-treated replacements.",
+        photoLinks:[], 
+        materials:[
+          {name:"Pressure-treated 2×6 (×6)", cost:84, purchaser:"u_dad"},
+          {name:"Galvanized deck screws", cost:18, purchaser:"u_mom"},
+        ],
+        comments:[
+          {author:"Mom", text:"Picked up the screws at the hardware store on the way up.", ts:Date.now()-86400000}
+        ],
+        createdAt:Date.now()-3*86400000, updatedAt:Date.now()-86400000
+      }
+    ],
+    updatedAt:new Date().toISOString()
+  };
+}
+
+/* ===========================================================================
+   UTILITIES
+   =========================================================================== */
+function uid(){ return "t_"+Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-3); }
+function isoIn(days){ const d=new Date(); d.setDate(d.getDate()+days); return d.toISOString().slice(0,10); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function money(n){ return (Number(n)||0).toLocaleString(undefined,{maximumFractionDigits:2}); }
+function person(id){ return (data.team||[]).find(p=>p.id===id) || null; }
+function typeOf(id){ return (data.types||[]).find(t=>t.id===id) || null; }
+function statusOf(id){ return STATUSES.find(s=>s.id===id) || STATUSES[0]; }
+function initials(name){ return (name||"?").trim().split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase()||"?"; }
+function taskCost(t){ return (t.materials||[]).reduce((s,m)=>s+(Number(m.cost)||0),0); }
+function nowISO(){ return new Date().toISOString(); }
+function fmtDate(d){ if(!d) return ""; const dt=new Date(d+ (d.length<=10?"T00:00:00":"")); return dt.toLocaleDateString(undefined,{month:"short",day:"numeric"}); }
+function isOverdue(t){ if(!t.dueDate || t.status==="completed") return false; return t.dueDate < isoIn(0); }
+function $(s,r=document){ return r.querySelector(s); }
+function $$(s,r=document){ return Array.from(r.querySelectorAll(s)); }
+
+function toast(msg){
+  const el=$("#toast"); el.textContent=msg; el.classList.add("show");
+  clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove("show"),2200);
+}
+
+/* ===========================================================================
+   FILTERING
+   =========================================================================== */
+function visibleTasks(){
+  const q = filters.q.trim().toLowerCase();
+  return (data.tasks||[]).filter(t=>{
+    if(filters.assignee && t.assignee!==filters.assignee) return false;
+    if(filters.type && t.type!==filters.type) return false;
+    if(filters.status && t.status!==filters.status) return false;
+    if(filters.priority && t.priority!==filters.priority) return false;
+    if(q){
+      const hay=[t.title,t.description,t.area,(typeOf(t.type)||{}).label,(person(t.assignee)||{}).name]
+        .join(" ").toLowerCase();
+      if(!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+function anyFilterActive(){ return filters.assignee||filters.type||filters.status||filters.priority||filters.q; }
+
+/* ===========================================================================
+   RENDER
+   =========================================================================== */
+function render(){
+  $("#projectName").value = data.projectName||"Cabin Works";
+  renderFilters();
+  renderStats();
+  $("#btnClearFilters").style.display = anyFilterActive() ? "" : "none";
+  if(view==="board"){ $("#board").style.display=""; $("#listWrap").style.display="none"; renderBoard(); }
+  else { $("#board").style.display="none"; $("#listWrap").style.display=""; renderList(); }
+}
+
+function renderFilters(){
+  const fill=(sel,items,getV,getL)=>{
+    const cur=sel.value;
+    sel.innerHTML='<option value="">All</option>'+items.map(i=>`<option value="${esc(getV(i))}">${esc(getL(i))}</option>`).join("");
+    sel.value=cur;
+  };
+  fill($("#fAssignee"), data.team||[], p=>p.id, p=>p.name);
+  fill($("#fType"), data.types||[], t=>t.id, t=>t.label);
+  fill($("#fStatus"), STATUSES, s=>s.id, s=>s.label);
+  fill($("#fPriority"), PRIORITIES, p=>p.id, p=>p.label);
+}
+
+function renderStats(){
+  const tasks=data.tasks||[];
+  const open=tasks.filter(t=>t.status!=="completed").length;
+  const done=tasks.filter(t=>t.status==="completed").length;
+  const blocked=tasks.filter(t=>t.status==="blocked").length;
+  const spend=tasks.reduce((s,t)=>s+taskCost(t),0);
+  const el=$("#stats");
+  el.innerHTML=`
+    <div class="stat"><span class="k">Open</span><span class="v">${open}</span></div>
+    <div class="stat"><span class="k">Completed</span><span class="v">${done}</span></div>
+    <div class="stat"><span class="k">Blocked</span><span class="v">${blocked}</span></div>
+    <div class="stat spend"><span class="k">Total Spend</span><span class="v"><span class="cur">$</span>${money(spend)}</span></div>`;
+}
+
+function cardHTML(t){
+  const s=statusOf(t.status), ty=typeOf(t.type), p=person(t.assignee);
+  const cost=taskCost(t), nComments=(t.comments||[]).length;
+  const av = p
+    ? `<span class="avatar" style="background:${esc(p.color)}">${esc(initials(p.name))}</span><span>${esc(p.name)}</span>`
+    : `<span class="avatar" style="background:#b9ad97">–</span><span>Unassigned</span>`;
+  return `<article class="card ${s.cls}" data-id="${t.id}">
+    <div class="card-top">
+      <span class="grip" data-grip aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>
+      <h3 data-open="${t.id}">${esc(t.title)}</h3>
+    </div>
+    <div class="chips">
+      <span class="chip prio prio-${esc(t.priority||"medium")}">${esc((PRIORITIES.find(x=>x.id===t.priority)||{label:"Medium"}).label)}</span>
+      ${ty?`<span class="chip type"><span class="swatch" style="background:${esc(ty.color)}"></span>${esc(ty.label)}</span>`:""}
+      ${t.area?`<span class="chip">${esc(t.area)}</span>`:""}
+      ${t.dueDate?`<span class="chip due ${isOverdue(t)?"over":""}">📅 ${esc(fmtDate(t.dueDate))}</span>`:""}
+    </div>
+    <div class="card-foot">
+      <span class="assignee">${av}</span>
+      <span class="meta">
+        ${cost>0?`<span class="cost">$${money(cost)}</span>`:""}
+        ${nComments?`<span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>${nComments}</span>`:""}
+      </span>
+    </div>
+  </article>`;
+}
+
+function renderBoard(){
+  const tasks=visibleTasks();
+  const board=$("#board");
+  board.innerHTML = STATUSES.map(s=>{
+    const cards=tasks.filter(t=>t.status===s.id);
+    const body = cards.length
+      ? cards.map(cardHTML).join("")
+      : `<div class="card-empty">No tasks</div>`;
+    return `<section class="col ${s.cls}" data-status="${s.id}">
+      <div class="col-head"><span class="col-tag" style="background:${s.color}"></span>
+        <h2>${s.label}</h2><span class="col-count">${cards.length}</span></div>
+      <div class="col-body" data-dropzone="${s.id}">${body}</div>
+    </section>`;
+  }).join("");
+}
+
+function renderList(){
+  const tasks=visibleTasks();
+  const wrap=$("#listWrap");
+  if(!tasks.length){ wrap.innerHTML=emptyStateHTML(); return; }
+  const sortKey=wrap._sortKey||"title", sortDir=wrap._sortDir||1;
+  const val=(t,k)=>{
+    if(k==="assignee") return (person(t.assignee)||{name:"~"}).name.toLowerCase();
+    if(k==="type") return (typeOf(t.type)||{label:"~"}).label.toLowerCase();
+    if(k==="status") return STATUSES.findIndex(s=>s.id===t.status);
+    if(k==="priority") return PRIORITIES.findIndex(p=>p.id===t.priority);
+    if(k==="cost") return taskCost(t);
+    if(k==="due") return t.dueDate||"9999";
+    return (t.title||"").toLowerCase();
+  };
+  const sorted=[...tasks].sort((a,b)=>{ const x=val(a,sortKey),y=val(b,sortKey); return (x<y?-1:x>y?1:0)*sortDir; });
+  const arrow=k=> sortKey===k ? `<span class="arr">${sortDir>0?"▲":"▼"}</span>` : "";
+  const rows=sorted.map(t=>{
+    const s=statusOf(t.status), ty=typeOf(t.type), p=person(t.assignee), cost=taskCost(t);
+    return `<tr data-open="${t.id}">
+      <td class="title-cell">${esc(t.title)}${t.area?` <span style="color:var(--ink-faint);font-weight:500">· ${esc(t.area)}</span>`:""}</td>
+      <td>${p?`<span class="assignee"><span class="avatar" style="background:${esc(p.color)};width:20px;height:20px;font-size:10px">${esc(initials(p.name))}</span>${esc(p.name)}</span>`:'<span style="color:var(--ink-faint)">—</span>'}</td>
+      <td class="hide-sm">${ty?`<span class="chip type" style="font-size:11px"><span class="swatch" style="background:${esc(ty.color)}"></span>${esc(ty.label)}</span>`:"—"}</td>
+      <td><span class="status-pill" style="background:${s.color}">${s.label}</span></td>
+      <td class="hide-sm"><span class="chip prio prio-${esc(t.priority||"medium")}" style="font-size:11px">${esc((PRIORITIES.find(x=>x.id===t.priority)||{label:"Medium"}).label)}</span></td>
+      <td class="hide-sm">${t.dueDate?`<span ${isOverdue(t)?'style="color:var(--rust);font-weight:700"':""}>${esc(fmtDate(t.dueDate))}</span>`:"—"}</td>
+      <td>${cost>0?`<span class="cost">$${money(cost)}</span>`:'<span style="color:var(--ink-faint)">—</span>'}</td>
+    </tr>`;
+  }).join("");
+  wrap.innerHTML=`<table>
+    <thead><tr>
+      <th data-sort="title">Task ${arrow("title")}</th>
+      <th data-sort="assignee">Assignee ${arrow("assignee")}</th>
+      <th data-sort="type" class="hide-sm">Type ${arrow("type")}</th>
+      <th data-sort="status">Status ${arrow("status")}</th>
+      <th data-sort="priority" class="hide-sm">Priority ${arrow("priority")}</th>
+      <th data-sort="due" class="hide-sm">Due ${arrow("due")}</th>
+      <th data-sort="cost">Cost ${arrow("cost")}</th>
+    </tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function emptyStateHTML(){
+  return `<div class="empty-state">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>
+    <h3>${anyFilterActive()?"No matching tasks":"No tasks yet"}</h3>
+    <p>${anyFilterActive()?"Try clearing the filters.":"Click “New Task” to add the first cabin project."}</p>
+  </div>`;
+}
+
+/* ===========================================================================
+   TASK MODAL
+   =========================================================================== */
+function openTask(id){
+  editingId=id;
+  const t = id ? data.tasks.find(x=>x.id===id) : {
+    id:null, title:"", status:"planning", assignee:"", type:(data.types[0]||{}).id||"",
+    priority:"medium", area:"", dueDate:"", description:"", photoLinks:[], materials:[], comments:[]
+  };
+  $("#taskModalTitle").textContent = id ? "Edit Task" : "New Task";
+  $("#btnDeleteTask").style.display = id ? "" : "none";
+
+  const opt=(items,sel,getV,getL)=>items.map(i=>`<option value="${esc(getV(i))}" ${getV(i)===sel?"selected":""}>${esc(getL(i))}</option>`).join("");
+  const matRows=(t.materials||[]).map((m,i)=>matRowHTML(m,i)).join("");
+  const cmts=(t.comments||[]).map(c=>`<div class="cmt"><span class="who">${esc(c.author||"Someone")}</span><span class="when">${new Date(c.ts).toLocaleDateString(undefined,{month:"short",day:"numeric"})}</span><p>${esc(c.text)}</p></div>`).join("");
+
+  $("#taskBody").innerHTML=`
+    <label class="field">Title
+      <input id="t_title" type="text" value="${esc(t.title)}" placeholder="e.g. Reseal the deck">
+    </label>
+    <div class="grid2">
+      <label class="field">Assignee
+        <select id="t_assignee"><option value="">Unassigned</option>${opt(data.team,t.assignee,p=>p.id,p=>p.name)}</select>
+      </label>
+      <label class="field">Type
+        <select id="t_type"><option value="">—</option>${opt(data.types,t.type,x=>x.id,x=>x.label)}</select>
+      </label>
+      <label class="field">Status
+        <select id="t_status">${opt(STATUSES,t.status,s=>s.id,s=>s.label)}</select>
+      </label>
+      <label class="field">Priority
+        <select id="t_priority">${opt(PRIORITIES,t.priority,p=>p.id,p=>p.label)}</select>
+      </label>
+      <label class="field">Area / Location
+        <input id="t_area" list="areaList" type="text" value="${esc(t.area)}" placeholder="Roof, Dock…">
+        <datalist id="areaList">${AREA_SUGGESTIONS.map(a=>`<option value="${a}">`).join("")}</datalist>
+      </label>
+      <label class="field">Due date
+        <input id="t_due" type="date" value="${esc(t.dueDate||"")}">
+      </label>
+    </div>
+    <label class="field">Description
+      <textarea id="t_desc" placeholder="What needs doing, notes, gotchas…">${esc(t.description)}</textarea>
+    </label>
+    <label class="field">Photo / doc links (one per line)
+      <textarea id="t_photos" placeholder="https://photos.google.com/...">${esc((t.photoLinks||[]).join("\n"))}</textarea>
+    </label>
+
+    <div class="subhead">Materials &amp; Cost</div>
+    <div id="matList" style="display:flex;flex-direction:column;gap:8px">${matRows}</div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <button class="add-link" id="btnAddMat" type="button">+ Add material</button>
+      <span class="mat-total" id="matTotal"></span>
+    </div>
+
+    <div class="subhead">Activity</div>
+    <div id="cmtList" style="display:flex;flex-direction:column;gap:8px">${cmts||'<span class="help">No comments yet.</span>'}</div>
+    <div class="cmt-row">
+      <input id="cmt_author" type="text" placeholder="Your name" style="flex:0 0 130px;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:var(--surface-2)" value="${esc(localStorage.getItem('cabinworks.me')||'')}">
+      <input id="cmt_text" type="text" placeholder="Add a comment…" style="flex:1;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:var(--surface-2)">
+      <button class="btn sm" id="btnAddCmt" type="button">Post</button>
+    </div>
+  `;
+  refreshMatTotal();
+  openScrim("taskScrim");
+  setTimeout(()=>$("#t_title").focus(),60);
+}
+
+function matRowHTML(m,i){
+  const opts=(data.team||[]).map(p=>`<option value="${esc(p.id)}" ${p.id===m.purchaser?"selected":""}>${esc(p.name)}</option>`).join("");
+  return `<div class="mat-row" data-mat="${i}">
+    <input class="mat-name" type="text" placeholder="Material" value="${esc(m.name||"")}">
+    <input class="cost-in mat-cost" type="number" min="0" step="0.01" placeholder="$" value="${m.cost!=null?esc(m.cost):""}">
+    <select class="mat-buyer"><option value="">Paid by…</option>${opts}</select>
+    <button class="icon-btn" type="button" data-delmat="${i}" aria-label="Remove">×</button>
+  </div>`;
+}
+function refreshMatTotal(){
+  let sum=0; $$("#matList .mat-cost").forEach(i=>sum+=Number(i.value)||0);
+  $("#matTotal").textContent = sum>0 ? "Subtotal $"+money(sum) : "";
+}
+function collectMaterials(){
+  return $$("#matList .mat-row").map(r=>({
+    name:$(".mat-name",r).value.trim(),
+    cost:Number($(".mat-cost",r).value)||0,
+    purchaser:$(".mat-buyer",r).value
+  })).filter(m=>m.name||m.cost);
+}
+
+function saveTask(){
+  const title=$("#t_title").value.trim();
+  if(!title){ toast("Give the task a title"); $("#t_title").focus(); return; }
+  const photos=$("#t_photos").value.split("\n").map(s=>s.trim()).filter(Boolean);
+  const payload={
+    title,
+    status:$("#t_status").value, assignee:$("#t_assignee").value, type:$("#t_type").value,
+    priority:$("#t_priority").value, area:$("#t_area").value.trim(),
+    dueDate:$("#t_due").value, description:$("#t_desc").value.trim(),
+    photoLinks:photos, materials:collectMaterials(), updatedAt:nowISO()
+  };
+  if(editingId){
+    const t=data.tasks.find(x=>x.id===editingId);
+    Object.assign(t,payload);
+  } else {
+    data.tasks.push(Object.assign({id:uid(),comments:[],createdAt:nowISO()},payload));
+  }
+  // keep comments already attached via the comment poster (mutated live)
+  commitChange();
+  closeScrim("taskScrim");
+  render();
+  toast(editingId?"Task updated":"Task added");
+}
+
+function deleteTask(){
+  if(!editingId) return;
+  if(!confirm("Delete this task? This can't be undone.")) return;
+  data.tasks=data.tasks.filter(t=>t.id!==editingId);
+  commitChange(); closeScrim("taskScrim"); render(); toast("Task deleted");
+}
+
+/* ===========================================================================
+   TEAM & TYPES MODALS
+   =========================================================================== */
+function renderTeamModal(){
+  $("#teamList").innerHTML=(data.team||[]).map(p=>`
+    <div class="person-row" data-pid="${p.id}">
+      <input type="color" value="${esc(p.color)}" data-pcolor>
+      <input type="text" value="${esc(p.name)}" data-pname placeholder="Name">
+      <button class="icon-btn" data-pdel aria-label="Remove">×</button>
+    </div>`).join("");
+}
+function renderTypesModal(){
+  $("#typesList").innerHTML=(data.types||[]).map(t=>`
+    <div class="type-row" data-tid="${t.id}">
+      <input type="color" value="${esc(t.color)}" data-tcolor style="width:42px;height:38px;border:1px solid var(--line);border-radius:8px;padding:2px;background:var(--surface-2)">
+      <input type="text" value="${esc(t.label)}" data-tlabel placeholder="Type name">
+      <button class="icon-btn" data-tdel aria-label="Remove">×</button>
+    </div>`).join("");
+}
+
+/* ===========================================================================
+   CHANGE / SAVE PIPELINE
+   =========================================================================== */
+function commitChange(){
+  data.updatedAt=nowISO();
+  saveLocal();
+  scheduleSave();
+}
+function saveLocal(){
+  try{ localStorage.setItem(LS.localData, JSON.stringify(data)); }catch(e){}
+}
+function scheduleSave(){
+  if(!driveReady()) return;       // local-only mode: localStorage is the store
+  drive.dirty=true;
+  setSync("syncing","Saving…");
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(pushToDrive, AUTOSAVE_MS);
+}
+
+/* ===========================================================================
+   GOOGLE DRIVE INTEGRATION  (GIS token + Drive REST + Picker)
+   =========================================================================== */
+function creds(){
+  const stored = JSON.parse(localStorage.getItem(LS.creds)||"null") || {};
+  return { clientId: CONFIG.CLIENT_ID || stored.clientId || "", apiKey: CONFIG.API_KEY || stored.apiKey || "" };
+}
+function driveConfigured(){ return !!creds().clientId; }
+function driveReady(){ return drive.connected && drive.fileId && tokenValid(); }
+function tokenValid(){ return drive.token && Date.now() < drive.tokenExpiry - 60000; }
+
+function setSync(kind,text){
+  const b=$("#syncBadge"); b.className="sync "+kind; $("#syncText").textContent=text;
+  const dt=$("#driveBtnText");
+  if(kind==="ok") dt.textContent="Synced";
+  else if(kind==="local") dt.textContent="Connect Drive";
+}
+
+function ensureTokenClient(){
+  if(drive.tokenClient || !window.google || !window.google.accounts) return drive.tokenClient;
+  drive.tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: creds().clientId,
+    scope: SCOPES,
+    callback: (resp)=>{
+      if(resp.error){ setSync("error","Sign-in failed"); toast("Google sign-in failed"); return; }
+      drive.token=resp.access_token;
+      drive.tokenExpiry=Date.now()+(resp.expires_in?resp.expires_in*1000:3500*1000);
+      drive.connected=true;
+      onSignedIn();
+    }
+  });
+  return drive.tokenClient;
+}
+
+function connectDrive(interactive=true){
+  if(!window.google || !window.google.accounts){
+    toast(window.__gisFailed?"Google library blocked here — host the file to sign in":"Google library still loading…");
+    return;
+  }
+  if(!driveConfigured()){ openScrim("settingsScrim"); toast("Add your Client ID in Settings first"); return; }
+  ensureTokenClient();
+  if(!drive.tokenClient){ toast("Could not init Google client"); return; }
+  drive.tokenClient.requestAccessToken({prompt: interactive && !drive.connected ? "consent" : ""});
+}
+
+async function onSignedIn(){
+  // try the file remembered on this device
+  const remembered = localStorage.getItem(LS.fileId);
+  if(remembered){
+    drive.fileId=remembered;
+    const ok=await pullFromDrive();
+    if(ok){ startPolling(); updateDriveUI(); return; }
+  }
+  updateDriveUI();
+  setSync("ok","Signed in · pick a board");
+  toast("Signed in. Create or open a board file.");
+}
+
+async function driveFetch(url,opts={}){
+  if(!tokenValid()) connectDrive(false);
+  opts.headers=Object.assign({Authorization:"Bearer "+drive.token}, opts.headers||{});
+  const r=await fetch(url,opts);
+  if(r.status===401){ drive.token=null; throw new Error("auth"); }
+  return r;
+}
+
+async function createDriveFile(){
+  if(!drive.connected){ connectDrive(); toast("Sign in first"); return; }
+  setSync("syncing","Creating file…");
+  try{
+    const meta={name:DATA_FILENAME, mimeType:"application/json"};
+    const boundary="cabin"+Date.now();
+    const multipart=
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`+
+      JSON.stringify(meta)+
+      `\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n`+
+      JSON.stringify(data)+
+      `\r\n--${boundary}--`;
+    const r=await driveFetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",{
+      method:"POST",
+      headers:{"Content-Type":"multipart/related; boundary="+boundary},
+      body:multipart
+    });
+    const j=await r.json();
+    if(!j.id) throw new Error("no id");
+    drive.fileId=j.id; drive.baseUpdatedAt=data.updatedAt;
+    localStorage.setItem(LS.fileId,j.id);
+    setSync("ok","Synced");
+    startPolling(); updateDriveUI();
+    toast("Board created on your Drive. Now share it with the family.");
+  }catch(e){ setSync("error","Create failed"); toast("Could not create file"); }
+}
+
+async function pushToDrive(){
+  if(!driveReady()){ return; }
+  setSync("syncing","Saving…");
+  try{
+    // conflict guard: re-read remote, compare updatedAt
+    const remote=await readRemote();
+    if(remote && drive.baseUpdatedAt && remote.updatedAt && remote.updatedAt>drive.baseUpdatedAt
+        && remote.updatedAt!==data.updatedAt){
+      showRemoteConflict(remote);
+      return;
+    }
+    const r=await driveFetch(`https://www.googleapis.com/upload/drive/v3/files/${drive.fileId}?uploadType=media`,{
+      method:"PATCH",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(data)
+    });
+    if(!r.ok) throw new Error("patch");
+    drive.baseUpdatedAt=data.updatedAt; drive.dirty=false;
+    setSync("ok","Synced");
+  }catch(e){
+    if(String(e.message)==="auth"){ connectDrive(false); }
+    setSync("error","Save failed — retrying");
+    clearTimeout(saveTimer); saveTimer=setTimeout(pushToDrive,4000);
+  }
+}
+
+async function readRemote(){
+  const r=await driveFetch(`https://www.googleapis.com/drive/v3/files/${drive.fileId}?alt=media`);
+  if(!r.ok) return null;
+  return await r.json();
+}
+
+async function pullFromDrive(){
+  if(!drive.fileId){ return false; }
+  setSync("syncing","Loading…");
+  try{
+    const remote=await readRemote();
+    if(!remote){ throw new Error("read"); }
+    data=normalize(remote);
+    drive.baseUpdatedAt=data.updatedAt;
+    saveLocal(); render(); setSync("ok","Synced");
+    return true;
+  }catch(e){
+    if(String(e.message)==="auth") connectDrive(false);
+    setSync("error","Load failed"); return false;
+  }
+}
+
+function openPicker(){
+  if(!drive.connected){ connectDrive(); toast("Sign in first"); return; }
+  if(!window.gapi){ toast("Picker not available here — host the file"); return; }
+  if(!creds().apiKey){ openScrim("settingsScrim"); toast("Add your API Key for the Picker"); return; }
+  gapi.load("picker",{callback:()=>{
+    const view=new google.picker.DocsView(google.picker.ViewId.DOCS)
+      .setMimeTypes("application/json").setIncludeFolders(true).setSelectFolderEnabled(false);
+    const picker=new google.picker.PickerBuilder()
+      .addView(view)
+      .setOAuthToken(drive.token)
+      .setDeveloperKey(creds().apiKey)
+      .setCallback(async (res)=>{
+        if(res.action===google.picker.Action.PICKED){
+          drive.fileId=res.docs[0].id;
+          localStorage.setItem(LS.fileId,drive.fileId);
+          await pullFromDrive(); startPolling(); updateDriveUI();
+          toast("Board connected");
+        }
+      }).build();
+    picker.setVisible(true);
+  }});
+}
+
+function startPolling(){
+  clearInterval(pollTimer);
+  pollTimer=setInterval(async ()=>{
+    if(!driveReady() || drive.dirty) return;
+    try{
+      const remote=await readRemote();
+      if(remote && remote.updatedAt && remote.updatedAt>drive.baseUpdatedAt){
+        data=normalize(remote); drive.baseUpdatedAt=data.updatedAt;
+        saveLocal(); render(); setSync("ok","Synced"); toast("Board updated by a teammate");
+      }
+    }catch(e){}
+  }, POLL_MS);
+}
+
+function showRemoteConflict(remote){
+  setSync("error","Conflict");
+  showBanner(`A teammate changed the board on Drive while you were editing.`, [
+    {label:"Load theirs (discard mine)", fn:()=>{ data=normalize(remote); drive.baseUpdatedAt=data.updatedAt; drive.dirty=false; saveLocal(); render(); hideBanner(); setSync("ok","Synced"); }},
+    {label:"Overwrite with mine", fn:()=>{ drive.baseUpdatedAt=remote.updatedAt; hideBanner(); pushToDrive(); }}
+  ], true);
+}
+
+function disconnectDrive(){
+  if(drive.token && window.google?.accounts?.oauth2){
+    try{ google.accounts.oauth2.revoke(drive.token,()=>{}); }catch(e){}
+  }
+  drive={connected:false,token:null,tokenExpiry:0,fileId:null,baseUpdatedAt:null,tokenClient:null,dirty:false};
+  localStorage.removeItem(LS.fileId);
+  clearInterval(pollTimer);
+  setSync("local","Local mode"); updateDriveUI();
+  toast("Disconnected — running locally");
+}
+
+function updateDriveUI(){
+  const help=$("#driveStatusHelp");
+  if(!driveConfigured()){ help.innerHTML="⚠️ No credentials yet. Add your OAuth Client ID below (and API Key for the file picker)."; }
+  else if(!drive.connected){ help.innerHTML="Configured. Click <b>Connect / Sign in</b> to authorize Google Drive."; }
+  else if(!drive.fileId){ help.innerHTML="Signed in ✓ — now <b>Create</b> a new board or <b>Open</b> an existing shared one."; }
+  else { help.innerHTML=`Synced ✓ to file <code>${esc(drive.fileId.slice(0,10))}…</code>. Share that file in Drive so the family can open it.`; }
+}
+
+/* ===========================================================================
+   BANNER
+   =========================================================================== */
+function showBanner(text, actions=[], warn=false){
+  const b=$("#banner"); b.style.display="flex"; b.className="banner"+(warn?" warn":"");
+  b.innerHTML=`<span>${text}</span><span class="spacer"></span>`;
+  actions.forEach(a=>{ const btn=document.createElement("button"); btn.className="btn sm"; btn.textContent=a.label; btn.onclick=a.fn; b.appendChild(btn); });
+  const x=document.createElement("button"); x.className="btn sm"; x.textContent="✕"; x.onclick=hideBanner; b.appendChild(x);
+}
+function hideBanner(){ $("#banner").style.display="none"; }
+
+/* ===========================================================================
+   SCRIM HELPERS
+   =========================================================================== */
+function openScrim(id){ $("#"+id).classList.add("open"); }
+function closeScrim(id){ $("#"+id).classList.remove("open"); }
+
+/* ===========================================================================
+   POINTER-BASED DRAG & DROP (works on mouse + touch)
+   =========================================================================== */
+let dragState=null;
+function initDrag(){
+  const board=$("#board");
+  board.addEventListener("pointerdown",(e)=>{
+    const grip=e.target.closest("[data-grip]");
+    const card=e.target.closest(".card");
+    if(!grip || !card) return;
+    e.preventDefault();
+    const id=card.dataset.id, rect=card.getBoundingClientRect();
+    dragState={id,card,ghost:null,offX:e.clientX-rect.left,offY:e.clientY-rect.top,started:false,startX:e.clientX,startY:e.clientY,w:rect.width};
+    card.setPointerCapture(e.pointerId);
+    window.addEventListener("pointermove",onDragMove);
+    window.addEventListener("pointerup",onDragUp,{once:true});
+  });
+}
+function onDragMove(e){
+  if(!dragState) return;
+  if(!dragState.started){
+    if(Math.hypot(e.clientX-dragState.startX,e.clientY-dragState.startY)<6) return;
+    dragState.started=true;
+    const g=dragState.card.cloneNode(true);
+    g.classList.add("ghost"); g.style.width=dragState.w+"px";
+    document.body.appendChild(g); dragState.ghost=g;
+    dragState.card.classList.add("dragging");
+  }
+  const g=dragState.ghost;
+  g.style.left=(e.clientX-dragState.offX)+"px";
+  g.style.top=(e.clientY-dragState.offY)+"px";
+  document.querySelectorAll(".col").forEach(c=>c.classList.remove("drop-target"));
+  const el=document.elementFromPoint(e.clientX,e.clientY);
+  const col=el && el.closest(".col");
+  if(col) col.classList.add("drop-target");
+}
+function onDragUp(e){
+  window.removeEventListener("pointermove",onDragMove);
+  if(!dragState){ return; }
+  const el=document.elementFromPoint(e.clientX,e.clientY);
+  const col=el && el.closest(".col");
+  if(dragState.started && col){
+    const newStatus=col.dataset.status;
+    const t=data.tasks.find(x=>x.id===dragState.id);
+    if(t && t.status!==newStatus){ t.status=newStatus; t.updatedAt=nowISO(); commitChange(); render(); }
+  }
+  if(dragState.ghost) dragState.ghost.remove();
+  if(dragState.card) dragState.card.classList.remove("dragging");
+  document.querySelectorAll(".col").forEach(c=>c.classList.remove("drop-target"));
+  dragState=null;
+}
+
+/* ===========================================================================
+   NORMALIZE / LOAD
+   =========================================================================== */
+function normalize(d){
+  d=d||{};
+  return {
+    schemaVersion:SCHEMA_VERSION,
+    projectName:d.projectName||"Cabin Works",
+    team:Array.isArray(d.team)?d.team:[],
+    types:Array.isArray(d.types)?d.types:[],
+    tasks:(Array.isArray(d.tasks)?d.tasks:[]).map(t=>Object.assign({
+      id:uid(),title:"",status:"planning",assignee:"",type:"",priority:"medium",
+      area:"",dueDate:"",description:"",photoLinks:[],materials:[],comments:[],
+      createdAt:nowISO(),updatedAt:nowISO()
+    },t)),
+    updatedAt:d.updatedAt||nowISO()
+  };
+}
+
+/* ===========================================================================
+   EVENTS
+   =========================================================================== */
+function wireEvents(){
+  // header
+  $("#btnNew").onclick=()=>openTask(null);
+  $("#btnDrive").onclick=()=> drive.connected ? openScrim("settingsScrim") : connectDrive();
+  $("#projectName").addEventListener("change",e=>{ data.projectName=e.target.value.trim()||"Cabin Works"; commitChange(); });
+
+  // view toggle
+  $("#viewBoard").onclick=()=>{ view="board"; $("#viewBoard").classList.add("active"); $("#viewList").classList.remove("active"); render(); };
+  $("#viewList").onclick=()=>{ view="list"; $("#viewList").classList.add("active"); $("#viewBoard").classList.remove("active"); render(); };
+
+  // filters
+  $("#search").addEventListener("input",e=>{ filters.q=e.target.value; render(); });
+  $("#fAssignee").onchange=e=>{filters.assignee=e.target.value;render();};
+  $("#fType").onchange=e=>{filters.type=e.target.value;render();};
+  $("#fStatus").onchange=e=>{filters.status=e.target.value;render();};
+  $("#fPriority").onchange=e=>{filters.priority=e.target.value;render();};
+  $("#btnClearFilters").onclick=()=>{ filters={assignee:"",type:"",status:"",priority:"",q:""}; $("#search").value=""; render(); };
+
+  // open/edit via delegation
+  document.body.addEventListener("click",(e)=>{
+    const open=e.target.closest("[data-open]");
+    if(open){ openTask(open.dataset.open); return; }
+    const close=e.target.closest("[data-close]");
+    if(close){ closeScrim(close.dataset.close); render(); return; }
+  });
+  // list sorting
+  $("#listWrap").addEventListener("click",(e)=>{
+    const th=e.target.closest("[data-sort]"); if(!th) return;
+    const w=$("#listWrap"); const k=th.dataset.sort;
+    if(w._sortKey===k) w._sortDir=(w._sortDir||1)*-1; else { w._sortKey=k; w._sortDir=1; }
+    renderList();
+  });
+  // close scrim on backdrop
+  $$(".scrim").forEach(s=> s.addEventListener("mousedown",e=>{ if(e.target===s) s.classList.remove("open"); }));
+  document.addEventListener("keydown",e=>{ if(e.key==="Escape") $$(".scrim.open").forEach(s=>s.classList.remove("open")); });
+
+  // task modal
+  $("#btnSaveTask").onclick=saveTask;
+  $("#btnDeleteTask").onclick=deleteTask;
+  $("#taskBody").addEventListener("input",(e)=>{ if(e.target.classList.contains("mat-cost")) refreshMatTotal(); });
+  $("#taskBody").addEventListener("click",(e)=>{
+    if(e.target.id==="btnAddMat"){ const list=$("#matList"); const i=$$("#matList .mat-row").length; list.insertAdjacentHTML("beforeend",matRowHTML({},i)); }
+    const del=e.target.closest("[data-delmat]"); if(del){ del.closest(".mat-row").remove(); refreshMatTotal(); }
+    if(e.target.id==="btnAddCmt"){
+      const author=$("#cmt_author").value.trim()||"Someone"; const text=$("#cmt_text").value.trim();
+      if(!text) return;
+      localStorage.setItem("cabinworks.me",author);
+      if(!editingId){ toast("Save the task first, then add comments"); return; }
+      const t=data.tasks.find(x=>x.id===editingId); t.comments=t.comments||[]; t.comments.push({author,text,ts:Date.now()});
+      commitChange(); openTask(editingId);
+    }
+  });
+
+  // team
+  $("#btnTeam").onclick=()=>{ renderTeamModal(); openScrim("teamScrim"); };
+  $("#btnAddPerson").onclick=()=>{ data.team.push({id:"u_"+uid(),name:"New person",color:randColor()}); renderTeamModal(); };
+  $("#teamList").addEventListener("input",e=>{
+    const row=e.target.closest("[data-pid]"); if(!row) return; const p=person(row.dataset.pid); if(!p) return;
+    if(e.target.matches("[data-pname]")) p.name=e.target.value;
+    if(e.target.matches("[data-pcolor]")) p.color=e.target.value;
+    commitChange();
+  });
+  $("#teamList").addEventListener("click",e=>{
+    if(e.target.matches("[data-pdel]")){ const row=e.target.closest("[data-pid]"); data.team=data.team.filter(p=>p.id!==row.dataset.pid); renderTeamModal(); commitChange(); }
+  });
+  document.querySelector('[data-close="teamScrim"]')?.addEventListener("click",()=>render());
+
+  // types
+  $("#btnTypes").onclick=()=>{ renderTypesModal(); openScrim("typesScrim"); };
+  $("#btnAddType").onclick=()=>{ data.types.push({id:"ty_"+uid(),label:"New type",color:randColor()}); renderTypesModal(); };
+  $("#typesList").addEventListener("input",e=>{
+    const row=e.target.closest("[data-tid]"); if(!row) return; const ty=typeOf(row.dataset.tid); if(!ty) return;
+    if(e.target.matches("[data-tlabel]")) ty.label=e.target.value;
+    if(e.target.matches("[data-tcolor]")) ty.color=e.target.value;
+    commitChange();
+  });
+  $("#typesList").addEventListener("click",e=>{
+    if(e.target.matches("[data-tdel]")){ const row=e.target.closest("[data-tid]"); data.types=data.types.filter(t=>t.id!==row.dataset.tid); renderTypesModal(); commitChange(); }
+  });
+  document.querySelector('[data-close="typesScrim"]')?.addEventListener("click",()=>render());
+
+  // settings / drive
+  $("#btnSettings").onclick=()=>{ const c=creds(); $("#inClientId").value=c.clientId; $("#inApiKey").value=c.apiKey; updateDriveUI(); openScrim("settingsScrim"); };
+  $("#btnSaveCreds").onclick=()=>{
+    localStorage.setItem(LS.creds,JSON.stringify({clientId:$("#inClientId").value.trim(),apiKey:$("#inApiKey").value.trim()}));
+    drive.tokenClient=null; updateDriveUI(); toast("Credentials saved");
+  };
+  $("#btnConnect").onclick=()=>connectDrive();
+  $("#btnCreateFile").onclick=createDriveFile;
+  $("#btnOpenFile").onclick=openPicker;
+  $("#btnRefresh").onclick=()=>pullFromDrive();
+  $("#btnDisconnect").onclick=disconnectDrive;
+
+  // backup
+  $("#btnExport").onclick=()=>{
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+    const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+    a.download=(data.projectName||"cabin")+"-backup.json"; a.click(); URL.revokeObjectURL(a.href);
+  };
+  $("#btnImport").onclick=()=>$("#importFile").click();
+  $("#importFile").onchange=(e)=>{
+    const f=e.target.files[0]; if(!f) return;
+    const r=new FileReader(); r.onload=()=>{ try{ data=normalize(JSON.parse(r.result)); commitChange(); render(); toast("Imported"); }catch(x){ toast("Invalid JSON"); } };
+    r.readAsText(f);
+  };
+}
+function randColor(){ const palette=["#2E5A41","#BE7A20","#4C6B86","#AF482A","#7E8B6F","#8d1f12","#5d8a6d","#9C6B3F"]; return palette[Math.floor(Math.random()*palette.length)]; }
+
+/* ===========================================================================
+   BOOT
+   =========================================================================== */
+function boot(){
+  // load local copy if present, else seed
+  let local=null;
+  try{ local=JSON.parse(localStorage.getItem(LS.localData)||"null"); }catch(e){}
+  data = local ? normalize(local) : seedData();
+  drive.fileId = localStorage.getItem(LS.fileId) || null;
+
+  wireEvents(); initDrag(); render();
+
+  // attempt auto-connect if configured
+  const tryAuto=()=>{
+    if(driveConfigured() && (window.__gisReady||window.google)){
+      setSync("local","Connecting…");
+      connectDrive(false);
+    } else {
+      setSync("local","Local mode");
+      if(!driveConfigured()) maybeFirstRunHint();
+    }
+  };
+  // wait briefly for Google scripts
+  let waited=0; const iv=setInterval(()=>{
+    waited+=200;
+    if(window.google || window.__gisFailed || waited>=2500){ clearInterval(iv); tryAuto(); }
+  },200);
+}
+
+function maybeFirstRunHint(){
+  if(localStorage.getItem("cabinworks.hintseen")) return;
+  showBanner("Running in local mode (this device only). To sync across the family via Google Drive, open ⚙ Settings and add your credentials — see SETUP.md.", [
+    {label:"Open Settings", fn:()=>{ openScrim("settingsScrim"); }},
+    {label:"Got it", fn:()=>{ localStorage.setItem("cabinworks.hintseen","1"); hideBanner(); }}
+  ]);
+}
+
+document.addEventListener("DOMContentLoaded",boot);
+</script>
+</body>
+</html>
